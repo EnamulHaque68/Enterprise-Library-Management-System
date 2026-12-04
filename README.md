@@ -1,10 +1,6 @@
 # Enterprise Library Management System
 
-<p align="center">
-  <strong>A Modern, Scalable and Enterprise-Grade Library Management Platform</strong>
-  <br />
-  Built with Clean Architecture, Modular Monolith and CQRS principles.
-</p>
+<p align="center">   <img src="assets/readme-banner.png" alt="Enterprise Library Management System Banner" width="100%" /> </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Backend-ASP.NET%20Core-512BD4?logo=dotnet" />
