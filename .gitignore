@@ -1,0 +1,36 @@
+# Visual Studio / .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.DotSettings.user
+
+# Local DotNet & Tooling Cache
+.dotnet/
+.dotnet_home*/
+.appdata*/
+.localappdata*/
+build.log
+*.log
+
+# Node / Angular
+node_modules/
+npm-debug.log
+yarn-error.log
+.angular/
+dist/
+.vscode/
+
+# Environment and Secrets
+appsettings.Production.json
+*.env
+*.pem
+*.key
+*.pfx
+
+# Temp extraction files
+docs/source/extracted_*.txt

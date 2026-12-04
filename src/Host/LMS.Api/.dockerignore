@@ -1,0 +1,17 @@
+**/.git
+**/.vs
+**/.vscode
+**/bin
+**/obj
+**/dist
+**/*.user
+**/*.suo
+**/App_Data/*.db
+**/App_Data/*.mdf
+**/App_Data/*.ldf
+appsettings.Development.json
+.env
+.env.local
+node_modules/
+tests/
+docs/

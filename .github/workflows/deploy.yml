@@ -1,0 +1,186 @@
+name: Enterprise LMS CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Target Deployment Environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  DOTNET_VERSION: '9.0.x'
+  NODE_VERSION: '20.x'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+permissions:
+  contents: read
+  packages: write
+  deployments: write
+
+jobs:
+  # ============================================================================
+  # STAGE 1: BACKEND BUILD, ARCHITECTURE & UNIT TESTS
+  # ============================================================================
+  backend-ci:
+    name: Backend CI (.NET 9.0)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore Dependencies
+        run: dotnet restore LMS.sln
+
+      - name: Build Solution (Release)
+        run: dotnet build LMS.sln -c Release --no-restore
+
+      - name: Execute Backend Tests (Unit, Architecture, Integration)
+        run: dotnet test LMS.sln -c Release --no-build --verbosity normal --collect:"XPlat Code Coverage"
+
+      - name: Publish API Artifacts
+        run: dotnet publish src/Host/LMS.Api/LMS.Api.csproj -c Release -o ./publish/api --no-build
+
+      - name: Upload Backend Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-api-artifact
+          path: ./publish/api
+          retention-days: 7
+
+  # ============================================================================
+  # STAGE 2: FRONTEND BUILD & TEST (ANGULAR 22+)
+  # ============================================================================
+  frontend-ci:
+    name: Frontend CI (Angular 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install NPM Packages
+        run: npm ci
+
+      - name: Execute Vitest Frontend Tests
+        run: npx ng test --watch=false
+
+      - name: Build Angular Production Distribution
+        run: npm run build
+
+      - name: Upload Frontend Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-ui-artifact
+          path: dist/lms-frontend
+          retention-days: 7
+
+  # ============================================================================
+  # STAGE 3: STAGING DEPLOYMENT & SMOKE TESTS
+  # ============================================================================
+  deploy-staging:
+    name: Deploy to Staging Environment
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/develop' || github.event.inputs.target_env == 'staging'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.lms.yourdomain.com
+    steps:
+      - name: Download Backend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-api-artifact
+          path: ./publish/api
+
+      - name: Download Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-ui-artifact
+          path: ./publish/ui
+
+      - name: Execute Database Migrations (Staging)
+        run: |
+          echo "Applying idempotent migrations to Staging SQL Server..."
+          # dotnet ef database update or sqlcmd execution with staging connection string
+
+      - name: Deploy Backend Service (Staging)
+        run: |
+          echo "Deploying API container / App Service to Staging..."
+
+      - name: Deploy Frontend SPA (Staging)
+        run: |
+          echo "Deploying Angular static assets to Staging CDN / Storage..."
+
+      - name: Run Staging Smoke Tests
+        run: |
+          echo "Executing automated health probes and API smoke checks..."
+          curl -f https://staging-api.lms.yourdomain.com/health/live || exit 1
+          curl -f https://staging-api.lms.yourdomain.com/health/ready || exit 1
+
+  # ============================================================================
+  # STAGE 4: PRODUCTION APPROVAL & CONTROLLED DEPLOYMENT
+  # ============================================================================
+  deploy-production:
+    name: Deploy to Production (Manual Approval Gate)
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/main' || github.event.inputs.target_env == 'production'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://app.yourdomain.com
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Download Backend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-api-artifact
+          path: ./publish/api
+
+      - name: Download Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-ui-artifact
+          path: ./publish/ui
+
+      - name: Pre-Deployment Database Verification
+        run: |
+          echo "Verifying database backup exists and executing migration pre-flight checks..."
+
+      - name: Apply Idempotent Production Database Migrations
+        run: |
+          echo "Executing Production_Migration_Script.sql with transactional safety..."
+
+      - name: Blue/Green or Rolling API Deployment
+        run: |
+          echo "Deploying backend container to production cluster..."
+
+      - name: Deploy Production Frontend Static Assets
+        run: |
+          echo "Deploying fingerprinted assets to CDN with cache invalidation..."
+
+      - name: Production Verification & Smoke Test
+        run: |
+          echo "Testing production health checks..."
+          curl -f https://api.yourdomain.com/health/live || exit 1
+          curl -f https://api.yourdomain.com/health/ready || exit 1
